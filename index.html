@@ -423,6 +423,9 @@
     .ex-panel { display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center; margin-top:0.6rem; padding:0.6rem; background:#13151e; border-radius:10px; }
     .ex-panel select { background:#1c1f2b; border:1px solid #2e3248; color:#e4e6f0; border-radius:7px; font-family:inherit; font-size:0.8rem; padding:0.4rem 0.4rem; }
     .ex-panel button { border:none; border-radius:7px; font-family:inherit; font-size:0.74rem; font-weight:700; padding:0.48rem 0.7rem; cursor:pointer; }
+    .ex-date { width:100%; display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; margin-top:0.2rem; }
+    .ex-date span { width:100%; font-size:0.6rem; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#5a6080; }
+    .ex-date input { background:#1c1f2b; border:1px solid #2e3248; color:#e4e6f0; border-radius:7px; font-family:inherit; font-size:0.8rem; padding:0.4rem; color-scheme:dark; }
     .b-pass { background:#3ecf8e; color:#06241a; }
     .b-fail { background:#e05c5c; color:#2a0a0a; }
     .b-skip { background:#f5a623; color:#2d1d00; }
@@ -633,6 +636,19 @@ function save() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch (e) {}
 }
 
+// једнократно уписани колоквијуми (после тога могу да се бришу)
+try {
+  if (!localStorage.getItem(STORAGE_KEY + '_seed1')) {
+    [['k-par-1215','Партије и партијски системи','2026-12-15'],
+     ['k-pk-1226','Политичка култура и политички поредак','2026-12-26'],
+     ['k-pkom-1226','Политичко комуницирање','2026-12-26']].forEach(([id,subject,date]) => {
+      if (!items.some(i => i.date === date && i.subject === subject)) items.push({ id, subject, date, time:'', num:'' });
+    });
+    save();
+    localStorage.setItem(STORAGE_KEY + '_seed1', '1');
+  }
+} catch (e) {}
+
 const MONTHS = ['јануара','фебруара','марта','априла','маја','јуна',
                 'јула','августа','септембра','октобра','новембра','децембра'];
 
@@ -658,7 +674,7 @@ function render() {
         <div class="k-date">${formatDate(item.date)}${item.time ? ' · ' + esc(item.time) : ''}</div>
       </div>
       <div class="k-right">
-        <span class="k-badge">${esc(item.num)} колоквијум</span>
+        <span class="k-badge">${item.num ? esc(item.num) + ' ' : ''}колоквијум</span>
         <button class="btn-del" onclick="deleteItem('${esc(item.id)}')">✕</button>
       </div>
     `;
@@ -722,11 +738,10 @@ const EX = {
 const IDS = Object.keys(EX);
 const WINTER = ['PSSD','TI','PKOM','PK','PAR','IBO'];
 const SUMMER = ['JU','LS','VZ','IIS','SPE'];
-const NOVDEC = ['PSEU','ESS','SPT','SPI'];
+const DEC = ['PSEU','ESS','SPT','SPI'];
 
-// cap постоји САМО у апсолвентским роковима (нов, дец, апр, мај) и у резервном септембру
+// cap постоји САМО у апсолвентским роковима (дец, апр, мај) и у резервном септембру
 const ROK = {
-  nov:{n:'Новембар',ap:true,cap:2},
   dec:{n:'Децембар',ap:true,cap:2},
   jan:{n:'Јануар'},
   feb:{n:'Фебруар'},
@@ -738,13 +753,13 @@ const ROK = {
   sep:{n:'Септембар'},
   sep2:{n:'Септембар 2',rez:true,cap:1,sub:'додатни, 1 испит'}
 };
-const SEQ = ['nov','dec','jan','feb','apr','maj','jun','jul','avg','sep','sep2'];
+const SEQ = ['dec','jan','feb','apr','maj','jun','jul','avg','sep','sep2'];
 const AUTO = SEQ.slice(0, -1); // у резервни рок се иде само ручно
 
 // почетни распоред (важи док ништа не промениш / не завршиш рок / не паднеш)
 const BASE = {
-  nov:['PSEU','SPT'], dec:['ESS','SPI'], jan:['IBO','TI'], feb:['PSSD','ENG'], apr:['PK'], maj:['PKOM'],
-  jun:['JU','VZ'], jul:['PAR','IIS'], avg:['PM','PU'], sep:['LS','SPE']
+  dec:['SPT','SPI'], jan:['IBO','PSEU','PK'], feb:['PSSD','PAR','ENG','ESS'], apr:['PKOM','TI'],
+  jun:['JU','VZ'], jul:['IIS'], avg:['PM','PU'], sep:['LS','SPE']
 };
 function baseRok(id) { for (const r in BASE) if (BASE[r].includes(id)) return r; return null; }
 function capOf(r) { return ROK[r].cap || Infinity; }
@@ -753,7 +768,7 @@ function ix(r) { return SEQ.indexOf(r); }
 // може ли предмет у овај рок
 function okIn(id, rok) {
   const x = EX[id];
-  if (rok === 'nov' || rok === 'dec') return NOVDEC.includes(id);
+  if (rok === 'dec') return DEC.includes(id);
   if (rok === 'apr' || rok === 'maj') return WINTER.includes(id);
   if (rok === 'jan') return id !== 'ENG' && !SUMMER.includes(id) && !x.doupis;
   if (rok === 'feb') return !SUMMER.includes(id) && !x.doupis;
@@ -779,8 +794,43 @@ try {
 if (!plan.pin) plan.pin = {};
 if (!plan.closed) plan.closed = {};
 function savePlan() { try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch (e) {} }
+// једнократно (9. 12. 2026): новембар се брише, важи план опција 2, СПТ и СПИ пријављени у децембру
+if (!plan.v3) {
+  for (const id in plan.att) {
+    const a = plan.att[id];
+    if (a.nov && a.nov.o !== 'pass') delete a.nov;
+    if (!Object.keys(a).length) delete plan.att[id];
+  }
+  delete plan.closed.nov;
+  plan.pin = {}; plan.rez = null; plan.auto = false;
+  for (const id of ['SPT','SPI']) {
+    if (!plan.att[id]) plan.att[id] = {};
+    if (!plan.att[id].dec) plan.att[id].dec = { o:'reg' };
+  }
+  plan.v3 = true;
+  savePlan();
+}
 
 let openKey = null;
+
+// датуми испита: plan.date[id][rok] = {d:'ГГГГ-ММ-ДД', t:'ЧЧ:ММ'}
+if (!plan.date) plan.date = {};
+if (!plan.v4) {
+  [['SPT','2026-12-17','09:00'],['SPI','2026-12-18','12:00']].forEach(([id,d,t]) => {
+    if (!plan.date[id]) plan.date[id] = {};
+    if (!plan.date[id].dec) plan.date[id].dec = { d, t };
+  });
+  plan.v4 = true;
+  savePlan();
+}
+function dateOf(id, rok) { return (plan.date[id] || {})[rok] || null; }
+function readDate(id, rok) {
+  const d = document.getElementById('dt-' + rok + '|' + id);
+  if (!d) return;
+  const t = document.getElementById('tm-' + rok + '|' + id).value;
+  if (!plan.date[id]) plan.date[id] = {};
+  if (d.value) plan.date[id][rok] = { d: d.value, t }; else delete plan.date[id][rok];
+}
 
 function att(id, rok) { return (plan.att[id] || {})[rok] || null; }
 function passInfo(id) {
@@ -854,6 +904,8 @@ function exRow(rok, it, ctx) {
   if (x.doupis) meta += ' · доупис' + (locked ? ' · 🔒 потребни ПСЕУ и СПТ' : '');
   if (it.from) meta += ' · <span class="mv">↪ пребачен из: ' + ROK[it.from].n + '</span>';
   if (pinned) meta += ' · <span class="mv">📌 ручно</span>';
+  const dt = dateOf(id, rok);
+  if (dt) meta += ' · <span class="mv">📅 ' + formatDate(dt.d) + (dt.t ? ' у ' + esc(dt.t) : '') + '</span>';
   let panel = '';
   if (isOpen) {
     const cur = att(id, rok), curG = cur && cur.o === 'pass' ? cur.g : null;
@@ -878,6 +930,9 @@ function exRow(rok, it, ctx) {
         '<button class="b-fail" data-act="fail">Пала</button>' +
         '<button class="b-skip" data-act="skip">Нисам изашла</button>' +
         '<button class="b-undo" data-act="undo">Поништи</button>') +
+      (!locked && att(id, rok) ?
+        '<div class="ex-date"><span>Датум испита</span><input type="date" id="dt-' + key + '" value="' + (dt ? esc(dt.d) : '') + '">' +
+        '<input type="time" id="tm-' + key + '" value="' + (dt ? esc(dt.t || '') : '') + '"><button class="b-reg" data-act="date">Сачувај датум</button></div>' : '') +
       (rok === 'sep2' && plan.rez === id ? '<button class="b-undo" data-act="rem">Уклони из резерве</button>' : '') +
       (pinned ? '<button class="b-undo" data-act="unpin">Врати на аутоматски</button>' : '') +
       mv + '</div>';
@@ -922,7 +977,7 @@ function renderPlan() {
         h += '<select class="rez-sel"><option value="">— изабери испит који пријављујеш —</option>' +
           cand.map(id => '<option value="' + id + '">' + esc(EX[id].n) + ' (' + EX[id].e + ' ЕСПБ)</option>').join('') + '</select>' +
           (cand.length ? '' : '<div class="rok-empty">сви испити су положени</div>');
-      } else h += '<div class="rok-empty">нема испита</div>';
+      } else h += '<div class="rok-empty">' + (rok === 'maj' ? 'резерва' : 'нема испита') + '</div>';
     }
     entries.forEach(it => { h += exRow(rok, it, ctx); });
 
@@ -976,9 +1031,10 @@ document.getElementById('plan-root').addEventListener('click', e => {
       if (lc >= 0) delete plan.closed[SEQ[lc]];
     } else {
       const ex = btn.closest('.ex'), id = ex.dataset.id, rok = ex.dataset.rok, key = rok + '|' + id;
+      if (act === 'date') { readDate(id, rok); openKey = null; savePlan(); renderPlan(); return; }
       if (act === 'unpin') delete plan.pin[id];
       else if (act === 'rem') { plan.rez = null; if (plan.att[id]) delete plan.att[id][rok]; }
-      else if (act === 'undo') { if (plan.att[id]) delete plan.att[id][rok]; }
+      else if (act === 'undo') { if (plan.att[id]) delete plan.att[id][rok]; if (plan.date[id]) delete plan.date[id][rok]; }
       else {
         if (!plan.att[id]) plan.att[id] = {};
         const o = { o: act };
@@ -992,7 +1048,8 @@ document.getElementById('plan-root').addEventListener('click', e => {
       }
       if (plan.att[id] && !Object.keys(plan.att[id]).length) delete plan.att[id];
     }
-    openKey = null; savePlan(); renderPlan();
+    openKey = act === 'reg' ? btn.closest('.ex').dataset.rok + '|' + btn.closest('.ex').dataset.id : null;
+    savePlan(); renderPlan();
     return;
   }
   const t = e.target.closest('[data-toggle]');
