@@ -467,6 +467,7 @@
       .btn-close { font-size:0.7rem; min-height:36px; padding:0.3rem 0.7rem; }
       .btn-del { font-size:1.2rem; min-width:40px; min-height:40px; }
       .rok-top { flex-wrap:wrap; }
+      .k-badge { white-space:normal; max-width:7.4rem; text-align:center; line-height:1.4; }
     }
 
     /* ===== ЛАПТОП: скоро цела ширина, крупно ===== */
@@ -639,6 +640,7 @@
           <option value="I">I колоквијум</option>
           <option value="II">II колоквијум</option>
           <option value="III">III колоквијум</option>
+          <option value="Поправни">Поправни колоквијум</option>
         </select>
       </div>
     </div>
@@ -727,6 +729,36 @@ try {
     });
     save();
     localStorage.setItem(STORAGE_KEY + '_seed1', '1');
+  }
+} catch (e) {}
+
+try {
+  if (!localStorage.getItem(STORAGE_KEY + '_seed2')) {
+    const subject = 'Политичка социологија савременог друштва', date = '2027-01-15';
+    if (!items.some(i => i.date === date && i.subject === subject)) items.push({ id:'k-pssd-0115', subject, date, time:'', num:'I' });
+    save();
+    localStorage.setItem(STORAGE_KEY + '_seed2', '1');
+  }
+} catch (e) {}
+
+try {
+  if (!localStorage.getItem(STORAGE_KEY + '_seed3')) {
+    const k = items.find(i => i.id === 'k-pssd-0115');
+    if (k && !k.num) { k.num = 'I'; save(); }
+    localStorage.setItem(STORAGE_KEY + '_seed3', '1');
+  }
+} catch (e) {}
+
+try {
+  if (!localStorage.getItem(STORAGE_KEY + '_seed4')) {
+    [['Партије и партијски системи','2026-12-15','I'],
+     ['Политичка култура и политички поредак','2026-12-26','I'],
+     ['Политичко комуницирање','2026-12-26','Поправни'],
+     ['Политичка социологија савременог друштва','2027-01-15','Поправни']].forEach(([subject,date,num]) => {
+      items.forEach(i => { if (i.subject === subject && i.date === date) i.num = num; });
+    });
+    save();
+    localStorage.setItem(STORAGE_KEY + '_seed4', '1');
   }
 } catch (e) {}
 
@@ -1048,7 +1080,7 @@ function renderPlan() {
       return { id, from };
     });
     const tag = R.ap ? 'апсолвентски, max ' + R.cap : (R.sub || '');
-    h += '<div class="rok' + (R.rez ? ' rez' : '') + '"><div class="rok-top"><div class="rok-name">' + R.n + '</div>' +
+    h += '<div class="rok' + (R.rez ? ' rez' : '') + '"><div class="rok-top"><div class="rok-name">' + R.n + (rok === 'sep2' ? ' · ' : ' ') + (rok === 'dec' ? '2026.' : '2027.') + '</div>' +
       '<div class="rok-right">' + (tag ? '<span class="rok-tag">' + tag + '</span>' : '') +
       '<button class="btn-close" data-act="close" data-rok="' + rok + '">Завршен рок</button></div></div>';
 
